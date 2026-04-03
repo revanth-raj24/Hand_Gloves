@@ -2,8 +2,8 @@ import { useEffect, useRef } from "react";
 import { useStore } from "../store/useStore";
 import type { SensorReading } from "../types";
 
-const WS_URL = (import.meta as { env: Record<string, string> }).env.VITE_WS_URL ?? "ws://localhost:8000/ws";
-const API_URL = (import.meta as { env: Record<string, string> }).env.VITE_API_URL ?? "http://localhost:8000";
+const WS_URL = import.meta.env.VITE_WS_URL ?? "ws://31.97.231.29:6625/ws";
+const API_URL = import.meta.env.VITE_API_URL ?? "http://l:6625";
 
 const BASE_DELAY = 1_000;
 const MAX_DELAY = 30_000;
