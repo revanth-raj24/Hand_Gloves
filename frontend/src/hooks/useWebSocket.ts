@@ -3,7 +3,7 @@ import { useStore } from "../store/useStore";
 import type { SensorReading } from "../types";
 
 const WS_URL = import.meta.env.VITE_WS_URL ?? "ws://31.97.231.29:6625/ws";
-const API_URL = import.meta.env.VITE_API_URL ?? "http://l:6625";
+const API_URL = import.meta.env.VITE_API_URL ?? "http://31.97.231.29:6625";
 
 const BASE_DELAY = 1_000;
 const MAX_DELAY = 30_000;

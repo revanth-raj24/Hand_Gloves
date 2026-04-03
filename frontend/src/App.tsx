@@ -47,11 +47,42 @@ function SectionLabel({
   );
 }
 
+// ── CSV download helper ───────────────────────────────────────────────────────
+function downloadCSV(history: import("./types").SensorReading[]) {
+  if (history.length === 0) return;
+
+  const FINGERS = ["Thumb", "Index", "Middle", "Ring", "Pinky"] as const;
+  const headers = [
+    "timestamp",
+    ...FINGERS.flatMap((f) => [`${f}_raw`, `${f}_percent`]),
+    "accel_x",
+    "accel_y",
+  ];
+
+  const rows = history.map((r) => {
+    const flexCols = FINGERS.flatMap((f) => {
+      const s = r.flex.find((x) => x.name === f);
+      return [s?.raw ?? "", s?.percent ?? ""];
+    });
+    return [r.server_timestamp, ...flexCols, r.accel.x, r.accel.y];
+  });
+
+  const csv = [headers, ...rows].map((row) => row.join(",")).join("\n");
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `glove_data_${new Date().toISOString().replace(/[:.]/g, "-")}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 // ── App ───────────────────────────────────────────────────────────────────────
 export default function App() {
   const isDarkMode = useStore((s) => s.isDarkMode);
   const currentData = useStore((s) => s.currentData);
   const wsStatus = useStore((s) => s.wsStatus);
+  const history = useStore((s) => s.history);
 
   // Connect to WebSocket
   useWebSocket();
@@ -80,7 +111,31 @@ export default function App() {
 
         {/* ── KPI Cards ─────────────────────────────────────────────────────── */}
         <section className="animate-fade-in">
-          <SectionLabel label="Flex Sensors — Live Readings" isDarkMode={isDarkMode} />
+          <div className="flex items-center justify-between mb-4">
+            <h2
+              className={`text-[11px] font-bold uppercase tracking-[0.2em] ${
+                isDarkMode ? "text-cyan-500" : "text-blue-600"
+              }`}
+            >
+              Flex Sensors — Live Readings
+            </h2>
+            <button
+              onClick={() => downloadCSV(history)}
+              disabled={history.length === 0}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                history.length === 0
+                  ? "opacity-40 cursor-not-allowed"
+                  : isDarkMode
+                  ? "bg-cyan-500/20 text-cyan-400 hover:bg-cyan-500/30 border border-cyan-500/30"
+                  : "bg-blue-50 text-blue-600 hover:bg-blue-100 border border-blue-200"
+              }`}
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
+                <path fillRule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clipRule="evenodd" />
+              </svg>
+              Download CSV {history.length > 0 && `(${history.length})`}
+            </button>
+          </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
             {isLoading
               ? FINGERS.map((f) => <SkeletonCard key={f} />)

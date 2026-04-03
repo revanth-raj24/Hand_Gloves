@@ -55,14 +55,13 @@ su - gloveuser
 
 ```bash
 sudo ufw allow OpenSSH
-sudo ufw allow 8000        # FastAPI backend
-sudo ufw allow 3000        # React frontend (dev) — optional
-sudo ufw allow 80          # HTTP (if you use Nginx later)
+sudo ufw allow 6625        # FastAPI backend
+sudo ufw allow 6635        # React frontend
 sudo ufw enable
 sudo ufw status
 ```
 
-Expected output shows ports 22, 8000, 3000, 80 as **ALLOW**.
+Expected output shows ports 22, 6625, and 6635 as **ALLOW**.
 
 ---
 
@@ -159,10 +158,10 @@ python main.py
 Expected output:
 ```
 INFO:     Started server process
-INFO:     Uvicorn running on http://0.0.0.0:8000
+INFO:     Uvicorn running on http://0.0.0.0:6625
 ```
 
-Test from your local browser: `http://YOUR_VPS_IP:8000`
+Test from your local browser: `http://YOUR_VPS_IP:6625`
 You should see: `{"status":"ok","service":"Hand Glove Rehabilitation API",...}`
 
 Press `Ctrl+C` to stop.
@@ -191,7 +190,7 @@ RestartSec=5
 StandardOutput=journal
 StandardError=journal
 Environment=GLOVE_HOST=0.0.0.0
-Environment=GLOVE_PORT=8000
+Environment=GLOVE_PORT=6625
 
 [Install]
 WantedBy=multi-user.target
@@ -231,11 +230,11 @@ nano .env.production
 
 Paste:
 ```
-VITE_WS_URL=ws://YOUR_VPS_IP:8000/ws
-VITE_API_URL=http://YOUR_VPS_IP:8000
+VITE_WS_URL=ws://YOUR_VPS_IP:6625/ws
+VITE_API_URL=http://YOUR_VPS_IP:6625
 ```
 
-Replace `YOUR_VPS_IP` with your actual IP (e.g. `ws://45.76.123.45:8000/ws`).
+Replace `YOUR_VPS_IP` with your actual IP (e.g. `ws://45.76.123.45:6625/ws`).
 
 Save: `Ctrl+O` → `Enter` → `Ctrl+X`
 
@@ -263,7 +262,7 @@ ls dist/
 
 ## Part 7 — Serve Frontend with Nginx
 
-Nginx will serve the React build as static files on port 80.
+Nginx will serve the React build as static files on port **6635**.
 
 ### 7.1 Copy build files to Nginx web root
 
@@ -281,7 +280,7 @@ Paste:
 
 ```nginx
 server {
-    listen 80;
+    listen 6635;
     server_name YOUR_VPS_IP;
 
     root /var/www/html;
@@ -294,7 +293,7 @@ server {
 
     # Proxy WebSocket and API requests to FastAPI
     location /ws {
-        proxy_pass http://127.0.0.1:8000/ws;
+        proxy_pass http://127.0.0.1:6625/ws;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "Upgrade";
@@ -303,7 +302,7 @@ server {
     }
 
     location /api/ {
-        proxy_pass http://127.0.0.1:8000/api/;
+        proxy_pass http://127.0.0.1:6625/api/;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
     }
@@ -324,7 +323,7 @@ sudo systemctl enable nginx
 ### 7.4 Open the dashboard in your browser
 
 ```
-http://YOUR_VPS_IP
+http://YOUR_VPS_IP:6635
 ```
 
 The full dashboard loads. WebSocket connects automatically.
@@ -333,7 +332,7 @@ The full dashboard loads. WebSocket connects automatically.
 
 ## Part 8 — Update the Frontend Environment for Nginx Proxy
 
-Since Nginx now proxies `/ws` and `/api/`, update the env file so the frontend uses the same origin (no port needed):
+Since Nginx now proxies `/ws` and `/api/` to the backend, update the env file so the frontend points to the Nginx port (6635) instead of the backend directly:
 
 ```bash
 nano ~/Hand_Gloves/frontend/.env.production
@@ -341,8 +340,8 @@ nano ~/Hand_Gloves/frontend/.env.production
 
 Change to:
 ```
-VITE_WS_URL=ws://YOUR_VPS_IP/ws
-VITE_API_URL=http://YOUR_VPS_IP
+VITE_WS_URL=ws://YOUR_VPS_IP:6635/ws
+VITE_API_URL=http://YOUR_VPS_IP:6635
 ```
 
 Rebuild and redeploy:
@@ -370,7 +369,7 @@ const char* password = "YOUR_WIFI_PASSWORD";
 
 // ── VPS endpoint ──────────────────────────────────
 const char* ws_host = "YOUR_VPS_IP";   // e.g. "45.76.123.45"
-const int   ws_port = 80;              // Nginx proxy port
+const int   ws_port = 6635;            // Nginx proxy port
 const char* ws_path = "/ws";
 ```
 
@@ -383,7 +382,7 @@ WebSocketsClient webSocket;
 
 void setup() {
     // ... WiFi connect ...
-    webSocket.begin("YOUR_VPS_IP", 80, "/ws");
+    webSocket.begin("YOUR_VPS_IP", 6635, "/ws");
     webSocket.onEvent(webSocketEvent);
     webSocket.setReconnectInterval(5000);
 }
@@ -394,9 +393,9 @@ void loop() {
 }
 ```
 
-If connecting directly to port 8000 (without Nginx):
+If connecting directly to the backend (without Nginx):
 ```cpp
-webSocket.begin("YOUR_VPS_IP", 8000, "/ws");
+webSocket.begin("YOUR_VPS_IP", 6625, "/ws");
 ```
 
 ### JSON payload to send
@@ -425,13 +424,13 @@ void sendSensorData() {
 ### Check backend is running
 ```bash
 sudo systemctl status glove-backend
-curl http://localhost:8000/api/status
+curl http://localhost:6625/api/status
 ```
 
 ### Check Nginx is running
 ```bash
 sudo systemctl status nginx
-curl http://localhost/
+curl http://localhost:6635/
 ```
 
 ### Check WebSocket reaches the ESP32
@@ -444,7 +443,7 @@ When the ESP32 connects and sends data, you will see broadcast log lines.
 
 ### Open the dashboard
 ```
-http://YOUR_VPS_IP
+http://YOUR_VPS_IP:6635
 ```
 
 The WS status indicator in the header should turn green.
@@ -460,7 +459,8 @@ The WS status indicator in the header should turn green.
 | Restart Nginx | `sudo systemctl restart nginx` |
 | Redeploy frontend | `cd ~/Hand_Gloves/frontend && npm run build && sudo cp -r dist/* /var/www/html/` |
 | Check open ports | `sudo ufw status` |
-| Check what's on port 8000 | `sudo ss -tlnp | grep 8000` |
+| Check what's on port 6625 | `sudo ss -tlnp \| grep 6625` |
+| Check what's on port 6635 | `sudo ss -tlnp \| grep 6635` |
 | Reboot VPS | `sudo reboot` |
 
 ---
@@ -468,7 +468,7 @@ The WS status indicator in the header should turn green.
 ## Part 12 — Troubleshooting
 
 **Dashboard shows "Offline" / WebSocket won't connect**
-- Check `ufw` allows port 80 and 8000: `sudo ufw status`
+- Check `ufw` allows ports 6625 and 6635: `sudo ufw status`
 - Check backend is running: `sudo systemctl status glove-backend`
 - Check Nginx proxy config: `sudo nginx -t`
 - Check `VITE_WS_URL` in `.env.production` matches your VPS IP exactly
@@ -476,7 +476,7 @@ The WS status indicator in the header should turn green.
 **ESP32 won't connect**
 - Verify ESP32 is on WiFi and can reach the internet (ping test)
 - Confirm `ws_host` in the sketch matches `YOUR_VPS_IP`
-- Confirm the correct port (80 if using Nginx, 8000 if direct)
+- Confirm the correct port (6635 if using Nginx, 6625 if direct)
 - Check VPS firewall allows that port
 
 **Frontend shows old version after rebuild**
